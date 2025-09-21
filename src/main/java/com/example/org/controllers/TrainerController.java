@@ -19,6 +19,8 @@ import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -33,6 +35,9 @@ import java.util.stream.Collectors;
 public class TrainerController {
 
     private static final Logger logger = LoggerFactory.getLogger(TrainerController.class);
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private GymFacade gymFacade;
@@ -62,9 +67,15 @@ public class TrainerController {
 
         Trainer trainer = gymFacade.createTrainer(user, request.getSpecialization());
 
+        String rawPassword = trainer.getPassword();
+
+        String encodedPassword = passwordEncoder.encode(rawPassword);
+        trainer.setPassword(encodedPassword);
+        gymFacade.updateTrainer(trainer);
+
         Map<String, String> result = Map.of(
                 "username", trainer.getUsername(),
-                "password", trainer.getPassword()
+                "password", rawPassword
         );
 
         logger.info("new trainer with username: {} created, transactionID={}", trainer.getUsername(), MDC.get("transactionID"));
@@ -95,11 +106,11 @@ public class TrainerController {
     )
     public ResponseEntity<TrainerWithTraineesDTO> getTrainer(
             @PathVariable String username,
-            @AuthenticationPrincipal org.springframework.security.core.userdetails.User user
+            @AuthenticationPrincipal Jwt jwt
     ) throws ForbiddenOperationException, NotFoundException {
         logger.info("GET /trainers/{} called, transactionID={}", username, MDC.get("transactionID"));
 
-        if (!Objects.equals(username, user.getUsername())) {
+        if (!Objects.equals(username, jwt.getSubject())) {
             logger.warn("You are not logged in as user: {}, transactionID={}", username, MDC.get("transactionID"));
             throw new ForbiddenOperationException("You are not logged in as this trainer");
         }
@@ -123,7 +134,6 @@ public class TrainerController {
         logger.info("Returning 200 with trainer {}, transactionID={}", trainer.get().getUsername(), MDC.get("transactionID"));
         return ResponseEntity.ok(response);
     }
-
 
     @PutMapping("/{username}")
     @Operation(
@@ -149,13 +159,13 @@ public class TrainerController {
     public ResponseEntity<?> updateTrainer(
             @PathVariable String username,
             @RequestBody UpdateTrainerRequest request,
-            @AuthenticationPrincipal org.springframework.security.core.userdetails.User user
+            @AuthenticationPrincipal Jwt jwt
     ) throws NotFoundException, ForbiddenOperationException {
         logger.info("PUT /trainers/{} called, transactionID={}", username, MDC.get("transactionID"));
 
         Optional<Trainer> trainer = gymFacade.selectTrainerByUserName(username);
 
-        if (!Objects.equals(username, user.getUsername())) {
+        if (!Objects.equals(username, jwt.getSubject())) {
             logger.warn("You are not logged in as user: {}, cannot update, transactionID={}", username, MDC.get("transactionID"));
             throw new ForbiddenOperationException("You are not logged in as this trainer");
         }
@@ -198,12 +208,12 @@ public class TrainerController {
     public ResponseEntity<?> updateActiveStatus(
             @PathVariable String username,
             @RequestBody UpdateActiveRequest activeRequest,
-            @AuthenticationPrincipal org.springframework.security.core.userdetails.User user
+            @AuthenticationPrincipal Jwt jwt
     ) throws NotFoundException, ForbiddenOperationException {
         logger.info("PATCH /trainers/{}/activate called, transactionID={}", username, MDC.get("transactionID"));
 
-        if (!Objects.equals(username, user.getUsername())) {
-            logger.warn("User {} tried to change active status for {}, transactionID={}", user.getUsername(), username, MDC.get("transactionID"));
+        if (!Objects.equals(username, jwt.getSubject())) {
+            logger.warn("User {} tried to change active status for {}, transactionID={}", jwt.getSubject(), username, MDC.get("transactionID"));
             throw new ForbiddenOperationException("You can only change your own active status");
         }
 
@@ -250,11 +260,11 @@ public class TrainerController {
             @RequestParam(required = false) LocalDate periodFrom,
             @RequestParam(required = false) LocalDate periodTo,
             @RequestParam(required = false) String traineeName,
-            @AuthenticationPrincipal org.springframework.security.core.userdetails.User user
+            @AuthenticationPrincipal Jwt jwt
     ) throws ForbiddenOperationException {
         logger.info("GET /trainers/{}/trainings called, transactionID={}", username, MDC.get("transactionID"));
 
-        if (!username.equals(user.getUsername())) {
+        if (!username.equals(jwt.getSubject())) {
             logger.warn("You can only view your own trainings, user={}, transactionID={}", username, MDC.get("transactionID"));
             throw new ForbiddenOperationException("You can only view your own trainings");
         }

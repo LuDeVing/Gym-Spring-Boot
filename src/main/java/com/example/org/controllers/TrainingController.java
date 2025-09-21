@@ -17,6 +17,7 @@ import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -41,7 +42,7 @@ public class TrainingController {
                             content = @Content(
                                     mediaType = "application/json",
                                     schema = @Schema(type = "object", additionalPropertiesSchema = String.class))
-                            ),
+                    ),
                     @ApiResponse(responseCode = "403", description = "User is not authorized to add this training"),
                     @ApiResponse(responseCode = "404", description = "Trainee or Trainer not found"),
                     @ApiResponse(responseCode = "500", description = "Failed to create training")
@@ -49,7 +50,7 @@ public class TrainingController {
     )
     public ResponseEntity<?> addTraining(
             @RequestBody TrainingRequest request,
-            @AuthenticationPrincipal org.springframework.security.core.userdetails.User user
+            @AuthenticationPrincipal Jwt jwt
     ) throws ForbiddenOperationException, NotFoundException {
         String traineeUsername = request.getTraineeUsername();
         String trainerUsername = request.getTrainerUsername();
@@ -59,8 +60,8 @@ public class TrainingController {
 
         logger.info("POST /trainings called by {}, transactionID={}", trainerUsername, MDC.get("transactionID"));
 
-        if (!trainerUsername.equals(user.getUsername())) {
-            logger.warn("User {} tried to add training as {}, transactionID={}", user.getUsername(), trainerUsername, MDC.get("transactionID"));
+        if (!trainerUsername.equals(jwt.getSubject())) {
+            logger.warn("User {} tried to add training as {}, transactionID={}", jwt.getSubject(), trainerUsername, MDC.get("transactionID"));
             throw new ForbiddenOperationException("You can only add trainings as yourself");
         }
 
@@ -83,7 +84,6 @@ public class TrainingController {
         gymFacade.createTraining(new Training(te.get(), tr.get(), trainingName, tt, trainingDate, duration));
         logger.info("Training '{}' for trainee {} added by trainer {}, transactionID={}", trainingName, traineeUsername, trainerUsername, MDC.get("transactionID"));
 
-
         return ResponseEntity.status(201).body(Map.of("message", "Training added successfully"));
     }
 
@@ -95,7 +95,8 @@ public class TrainingController {
                             responseCode = "200",
                             description = "Returns a list of all training types",
                             content = @Content(mediaType = "application/json", schema = @Schema(implementation = TrainingTypesResponse.class))
-                    )            }
+                    )
+            }
     )
     public ResponseEntity<TrainingTypesResponse> getTrainingTypes() {
         logger.info("GET /trainings/types called, transactionID={}", MDC.get("transactionID"));

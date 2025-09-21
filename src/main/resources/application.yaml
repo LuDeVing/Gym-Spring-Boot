@@ -2,6 +2,11 @@
 spring:
   application:
     name: Gym-Spring-Boot
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          secret: 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF
 
 management:
   endpoints:
@@ -11,6 +16,8 @@ management:
   endpoint:
     health:
       show-details: always
+
+
 
 
 ---
