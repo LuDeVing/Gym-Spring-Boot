@@ -3,6 +3,8 @@ package com.example.org.controllers;
 import com.example.org.exceptions.ForbiddenOperationException;
 import com.example.org.exceptions.NotFoundException;
 import com.example.org.facade.GymFacade;
+import com.netflix.appinfo.InstanceInfo;
+import com.netflix.discovery.EurekaClient;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -15,14 +17,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
+
+import org.springframework.http.HttpEntity;
+import org.springframework.http.ResponseEntity;
+
 
 @RestController
 @RequestMapping(value = "/trainings", produces = {"application/json"})
@@ -33,6 +40,9 @@ public class TrainingController {
 
     @Autowired
     private GymFacade gymFacade;
+
+    @Autowired
+    private TrainingServiceClient trainingServiceClient;
 
     @PostMapping
     @Operation(
@@ -81,8 +91,13 @@ public class TrainingController {
         Optional<TrainingType> existingType = gymFacade.selectTrainingType(trainingName);
         tt = existingType.orElseGet(() -> gymFacade.createTrainingType(new TrainingType(trainingName)));
 
-        gymFacade.createTraining(new Training(te.get(), tr.get(), trainingName, tt, trainingDate, duration));
+        Training training = new Training(te.get(), tr.get(), trainingName, tt, trainingDate, duration);
+
+        gymFacade.createTraining(training);
         logger.info("Training '{}' for trainee {} added by trainer {}, transactionID={}", trainingName, traineeUsername, trainerUsername, MDC.get("transactionID"));
+
+        logger.info("Training microservice called");
+        callTrainingService(training, MDC.get("transactionID"), jwt);
 
         return ResponseEntity.status(201).body(Map.of("message", "Training added successfully"));
     }
@@ -103,5 +118,22 @@ public class TrainingController {
         return ResponseEntity.ok(new TrainingTypesResponse(
                 gymFacade.getAllTrainingTypes().stream().map(TrainingType::getTrainingTypeName).toList()
         ));
+    }
+
+    private void callTrainingService(Training training, String transactionId, Jwt jwt) {
+
+        TrainingMicroserviceRequest request = new TrainingMicroserviceRequest();
+
+        request.setTrainerFirstName(training.getTrainer().getFirstName());
+        request.setTrainerLastName(training.getTrainer().getLastName());
+        request.setTrainerUsername(training.getTrainer().getUsername());
+        request.setIsActive(training.getTrainer().isActive());
+        request.setTrainingDate(training.getTrainingDate());
+        request.setTrainingDuration(training.getTrainingDuration());
+        request.setTransactionId(transactionId);
+        request.setActionType("ADD");
+
+        ResponseEntity<Void> response = trainingServiceClient.addTrainer("Bearer " + jwt.getTokenValue(), request);
+        logger.info("Training microservice response: {}", response.getStatusCode());
     }
 }

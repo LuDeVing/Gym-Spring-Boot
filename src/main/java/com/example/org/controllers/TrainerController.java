@@ -42,6 +42,9 @@ public class TrainerController {
     @Autowired
     private GymFacade gymFacade;
 
+    @Autowired
+    private TrainingServiceClient trainingServiceClient;
+
     @PostMapping
     @Operation(
             summary = "Add a new trainer, you don't need to be logged in as one",
@@ -276,4 +279,55 @@ public class TrainerController {
 
         return ResponseEntity.ok(trainings);
     }
+
+    @GetMapping("/{username}/training-hours")
+    @Operation(
+            summary = "Get monthly training hours for a trainer (only self)",
+            responses = {
+                    @ApiResponse(
+                            responseCode = "200",
+                            description = "Training hours retrieved successfully",
+                            content = @Content(
+                                    mediaType = "application/json",
+                                    schema = @Schema(type = "object", additionalPropertiesSchema = Integer.class)
+                            )
+                    ),
+                    @ApiResponse(responseCode = "403", description = "Forbidden access"),
+                    @ApiResponse(responseCode = "404", description = "Trainer not found"),
+                    @ApiResponse(responseCode = "500", description = "Failed to retrieve training hours")
+            }
+    )
+    public ResponseEntity<?> getTrainerHours(
+            @PathVariable String username,
+            @AuthenticationPrincipal Jwt jwt
+    ) throws ForbiddenOperationException {
+        String transactionId = MDC.get("transactionID");
+        logger.info("GET /trainers/{}/training-hours called, transactionID={}", username, transactionId);
+
+        if (!username.equals(jwt.getSubject())) {
+            logger.warn("User {} tried to access training hours for {}, transactionID={}", jwt.getSubject(), username, transactionId);
+            throw new ForbiddenOperationException("You can only access your own training hours");
+        }
+
+        try {
+            String bearerToken = "Bearer " + jwt.getTokenValue();
+            ResponseEntity<?> response = trainingServiceClient.getHours(bearerToken, username);
+
+            if (response.getStatusCode().is2xxSuccessful()) {
+                logger.info("Training hours for {} retrieved successfully, transactionID={}", username, transactionId);
+                return ResponseEntity.ok(response.getBody());
+            } else if (response.getStatusCode().is4xxClientError()) {
+                logger.warn("Trainer {} not found in microservice, transactionID={}", username, transactionId);
+                return ResponseEntity.status(404).body(Map.of("error", "Trainer not found in training service"));
+            } else {
+                logger.error("Failed to retrieve training hours for {}, status={}, transactionID={}", username, response.getStatusCode(), transactionId);
+                return ResponseEntity.status(500).body(Map.of("error", "Failed to retrieve training hours"));
+            }
+        } catch (Exception e) {
+            logger.error("Exception while retrieving training hours for {}, transactionID={}, error={}", username, transactionId, e.getMessage());
+            return ResponseEntity.status(500).body(Map.of("error", "Internal server error"));
+        }
+    }
+
+
 }

@@ -1,7 +1,7 @@
 package com.example.org.model;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
-
 import java.time.LocalDate;
 
 @Entity
@@ -9,27 +9,34 @@ import java.time.LocalDate;
 public class Training {
 
     @Id
+    @Schema(name = "id")
     private Long id;
 
     @ManyToOne
     @JoinColumn(name = "trainee_id", nullable = false)
+    @Schema(name = "trainee")
     private Trainee trainee;
 
     @ManyToOne
     @JoinColumn(name = "trainer_id", nullable = false)
+    @Schema(name = "trainer")
     private Trainer trainer;
 
-    @Column(nullable = false)
+    @Column(name = "training_date", nullable = false)
+    @Schema(name = "trainingDate")
     private LocalDate trainingDate;
 
-    @Column(nullable = false)
+    @Column(name = "trainingname", nullable = false)
+    @Schema(name = "trainingName")
     private String trainingName;
 
     @ManyToOne
     @JoinColumn(name = "training_type", nullable = false)
+    @Schema(name = "trainingType")
     private TrainingType trainingType;
 
-    @Column(nullable = false)
+    @Column(name = "trainingduration", nullable = false)
+    @Schema(name = "trainingDuration")
     private int trainingDuration;
 
     public Training() {}
@@ -42,7 +49,6 @@ public class Training {
         this.trainingType = trainingType;
         this.trainingDate = trainingDate;
         this.trainingDuration = trainingDuration;
-
         this.id = generateNumericHash(trainee.getUserId(), trainer.getUserId(), trainingDate);
     }
 
@@ -61,5 +67,4 @@ public class Training {
         hash = 31 * hash + date.toString().hashCode();
         return hash;
     }
-
 }
